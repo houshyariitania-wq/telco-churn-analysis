@@ -8,9 +8,9 @@ CENTER: **Problem statement:** Option A: Predicting Customer Churn for a Telecom
 
 | Group member | Student ID |
 |---|---|
-| Tania | [ID] |
+| Tania | BMT28088 |
 | Jerome | [ID] |
-| Joy | [ID] |
+| Joy | Bmt28117 |
 
 CENTER: Date of submission: [DD Month 2026]
 
@@ -18,94 +18,110 @@ CENTER: Date of submission: [DD Month 2026]
 
 # Executive Summary
 
-We used data on 7,043 customers of a telecom provider, 26.5% of whom left in the last month, to build a model that predicts which customers are about to churn. After cleaning the data and engineering three new features, we trained and tuned three classifiers: logistic regression, random forest and gradient boosting. On unseen test data, all three performed almost identically (F1 ≈ 0.63, ROC-AUC ≈ 0.84). We therefore chose logistic regression, the most explainable of the three. It catches 79% of customers who go on to churn, and about half of the customers it flags really are leaving.
+We looked at 7,043 customers of a phone and internet company. About 1 in 4 of them (26.5%) left in the last month. Our goal was to build a model that spots the customers who are about to leave, before they actually go.
 
-The strongest predictors of churn are month-to-month contracts, short tenure, fibre-optic internet, the absence of tech support or online security, and paying by electronic check. However, we show that these are *predictors*, not proven *causes*. For example, month-to-month customers churn more even when compared with customers of the same tenure, but the data cannot rule out that uncertain customers simply choose flexible contracts.
+We cleaned the data, created three new pieces of information from it, and trained three different models: logistic regression, random forest and gradient boosting. When we tested them on customers they had never seen before, all three scored almost the same (F1 of about 0.63). So we picked logistic regression, because it is the easiest one to explain. It catches 79% of the customers who really leave, and about half of the customers it warns us about are actually leaving.
 
-To make the model useful, we attached an explicit cost model: a \$50 retention offer that works for 30% of true churners, with a saved customer worth one year of revenue. Under these assumptions, contacting the ~640 customers the model ranks as riskiest earns about **\$52,000** per 1,409 customers, almost double the \$27,500 from contacting everyone. The best number of customers to contact depends heavily on the offer's real cost and success rate, which the company does not yet know.
+The customers most likely to leave are on month-to-month contracts, are new, have fibre internet, have no tech support or online security, or pay by electronic check. But these are warning signs, not proven causes. Month-to-month customers leave more, but that could be because people who are already unsure pick the flexible plan in the first place.
 
-A fairness audit found no gender bias. However, seniors are flagged far more often (72% vs 41%) even though age was not a model input, because seniors are over-represented on fibre, electronic checks and monthly contracts.
+A model on its own doesn't save anyone, so we also worked out what it's worth in money. If each offer (a call plus a discount) costs \$50, works on 30% of the people who were going to leave, and a saved customer is worth one year of their bill, then calling the ~640 riskiest customers out of 1,409 brings in about **\$52,000**. Calling everyone brings in only \$27,500, because most of that money goes on people who were never leaving.
 
-**Key takeaway:** the model is ready for a **monitored pilot**, not full deployment. The company should first run a small randomised test of the retention offer to measure its real success rate, use benefit-type offers rather than sales pressure (especially for seniors), and retrain and re-audit the model regularly.
+The model treats men and women the same. But it flags seniors much more often (72% vs 41%), even though it never saw anyone's age, because seniors are more often on fibre, electronic checks and monthly contracts.
+
+**Our main takeaway:** the model is ready for a small trial that someone keeps an eye on, not for everyone yet. The company should first test the offer on a random group of customers to see how well it really works, use helpful offers instead of pushy sales calls (especially for seniors), and keep checking and updating the model.
 
 # 1. Introduction
 
-Churn, customers cancelling or not renewing, is one of the most expensive problems in subscription businesses, because winning a new customer typically costs far more than keeping an existing one (Gallo, 2014). If a provider can identify customers who are about to leave, and understand why, it can intervene before they go.
+"Churn" is when customers cancel their plan or stop paying. It's expensive for any subscription business, because finding a new customer usually costs much more than keeping one (Gallo, 2014). If a company can spot who is about to leave, and why, it can try to keep them.
 
-The assignment brief, however, raises a harder question: *a model that is technically accurate is not necessarily useful.* A retention team has a budget, and every offer sent to a customer who was never going to leave is wasted money. Research on telecom churn makes the same point: models should be judged by the profit a retention campaign earns, not only by statistical accuracy (Verbeke et al., 2012). Our project therefore asks four questions:
+But as the brief says, *a model that is technically accurate is not always useful.* A retention team has a limited budget, and every offer sent to someone who was never going to leave is wasted. Research on telecom churn agrees: a model should be judged by how much money a retention campaign makes, not only by its accuracy (Verbeke et al., 2012). So we asked four questions:
 
-1. How well can churn be predicted from the data a retention team would have?
-2. Which factors drive churn, and which are merely correlated with it?
+1. How well can we predict who will leave, using the data a retention team would have?
+2. Which things actually drive churn, and which are only linked to it?
 3. How many customers should the company contact, and with what kind of offer?
-4. Does the model treat some customer groups unfairly, and is it ready to deploy?
+4. Is the model unfair to any group of customers, and is it ready to use?
 
-**Dataset.** We used the IBM "Telco Customer Churn" sample dataset, published on Kaggle (BlastChar, 2018), as suggested in the brief. Each of the 7,043 rows describes one customer of a fictional California telecom company. It has 21 columns: demographics (gender, senior citizen, partner, dependents), account information (tenure in months, contract type, billing and payment method, monthly and total charges), the services used (phone, internet type and six add-ons such as tech support and streaming), and the target, `Churn` (whether the customer left within the last month).
+**Dataset.** We used the IBM "Telco Customer Churn" dataset from Kaggle (BlastChar, 2018), as the brief suggested. Each of the 7,043 rows is one customer of a made-up telecom company in California. The 21 columns cover personal details (like gender and age group), account details (months as a customer, called `tenure`, contract type, payment method, bills), the services they use, and what we want to predict: `Churn` (did they leave last month?).
 
 # 2. Data Description and Preprocessing
 
-The data has no duplicate customers, and pandas reports no missing values. This turned out to be misleading. `TotalCharges` was stored as text, because 11 rows contained a single blank space rather than a number. All 11 of those customers had a tenure of 0 months: they had just joined and had not yet been billed. We therefore set their total charges to 0, which is the true value, rather than deleting the rows or filling them with an average. Both alternatives would have discarded or distorted information about brand-new customers, the group most at risk.
+At first the data looked clean: no repeated customers, and pandas said nothing was missing. But the `TotalCharges` column was stored as text, because 11 rows had just a blank space in it. All 11 of those customers had a tenure of 0 months: they had just joined and hadn't been billed yet. So their real total was 0, and that's what we put in. Deleting them or filling in an average would have thrown away information about brand-new customers, the group most likely to leave.
 
-Other preprocessing steps:
+Other cleaning steps:
 
-- `SeniorCitizen` was coded 0/1 while all other yes/no columns were text, so we recoded it for consistency. `Churn` was converted to 1/0.
-- **Outliers:** no values fell outside 1.5 times the inter-quartile range for tenure (0–72 months), monthly charges (\$18–\$119) or total charges, and all values were plausible, so nothing was removed.
-- **"No internet service" / "No phone service"** values in the add-on columns are not errors. They mean the customer cannot have that add-on, so we kept them as their own category.
-- Categorical variables were **one-hot encoded**, and numeric variables were **standardised** (rescaled to mean 0 and standard deviation 1). All preprocessing was placed inside a scikit-learn pipeline (Pedregosa et al., 2011), so that during cross-validation it is fitted only on training data and no information leaks from the test set.
+- `SeniorCitizen` used 0/1 while other yes/no columns used words, so we changed it to "Yes"/"No". `Churn` became 1 (left) and 0 (stayed).
+- **Extreme values (outliers):** tenure (0 to 72 months), monthly bills (\$18 to \$119) and total bills had no values unusually far from the rest, so we removed nothing.
+- **"No internet service" / "No phone service"** are not mistakes. They mean the customer can't have that add-on, so we kept them as their own group.
+- Models need numbers, so text columns became 0/1 columns (**one-hot encoding**), and number columns were put on the same scale (**standardised**). We did this inside a scikit-learn pipeline (Pedregosa et al., 2011), so nothing from the test customers "leaks" into training.
 
-**Feature engineering.** We tested four new features, each based on a hypothesis about why customers stay or leave:
+**Feature engineering.** A feature is a piece of information the model learns from. We tested four new ones, each based on a guess about why people stay or leave:
 
-| Feature | Definition | Hypothesis | Result |
+| Feature | What it is | Our guess | What happened |
 |---|---|---|---|
-| `num_addons` | Count of the six add-on services | More services = more ties to the company | Kept. Churn falls from 46% (1 add-on) to 5% (6 add-ons) |
-| `auto_pay` | Pays by automatic bank transfer or card | Manual payers re-decide every month | Kept. 16% vs 35% churn |
-| `is_new_customer` | Tenure of 6 months or less | Risk is concentrated early | Kept. 53% vs 20% churn |
-| `price_change` | Current bill minus average past bill | A price rise ("bill shock") triggers churn | **Rejected** (see below) |
+| `num_addons` | How many of the six add-on services the customer has | More services means more reasons to stay | Kept. Churn drops from 46% (1 add-on) to 5% (6 add-ons) |
+| `auto_pay` | Pays automatically by bank transfer or card | People who pay by hand decide again every month | Kept. 16% vs 35% churn |
+| `is_new_customer` | Customer for 6 months or less | Most people who leave do it early | Kept. 53% vs 20% churn |
+| `price_change` | Current bill minus their average past bill | A price rise ("bill shock") makes people leave | **Dropped** (see below) |
 
-`price_change` is an instructive failure. Across all customers, a bill rise appeared *protective* (23% vs 29% churn). This was an artefact: first-month customers cannot have a price change, and they churn heavily. Among customers with more than six months of tenure, churn was identical with and without a rise (19.6% vs 19.4%), so we dropped the feature.
+`price_change` taught us something. At first, customers whose bill went up seemed *less* likely to leave (23% vs 29%). That was a side effect: customers in their first month can't have a price change, and they leave a lot. Among customers with more than six months, a bill rise made no difference (19.6% vs 19.4%), so we dropped it.
 
-We also removed four columns from the model's inputs. `customerID` is an identifier. `TotalCharges` correlates 0.83 with tenure and is essentially tenure multiplied by monthly charge, so it is redundant. `gender` and `SeniorCitizen` are protected attributes. We kept them out of the inputs, but used them afterwards to audit the model for fairness (Section 5.4). The final model has 44 input columns.
+We also kept four columns out of the model. `customerID` is just a label. `TotalCharges` is basically tenure times the monthly bill (correlation of 0.83 with tenure), so it adds nothing new. `gender` and `SeniorCitizen` are sensitive personal details, so we left them out and used them later to check fairness (Section 5.4). In the end, the model learns from 44 columns.
 
 # 3. Exploratory Data Analysis
 
-**Class imbalance.** 26.5% of customers churned. A trivial "model" that predicts that nobody churns is therefore 73.5% accurate, which is why accuracy alone is a poor measure for this problem.
+**Only 1 in 4 leaves.** 26.5% of customers churned. So a "model" that predicts nobody will leave would already be 73.5% right, which is why accuracy alone is a bad way to judge models here.
 
-**Who churns.** Churners are concentrated among new customers (median tenure 10 months vs 38 for those who stayed) and pay higher monthly bills (median \$80 vs \$64). Figure 1 shows churn rates by group. The largest differences are by contract type (43% month-to-month vs 3% two-year), internet type (42% fibre vs 19% DSL), payment method (45% electronic check vs 15–19% for the others), and the presence of tech support or online security (about 42% without vs about 15% with). Seniors churn at 42%, compared with 24% for non-seniors.
+**Who leaves.** Half of the customers who left had been with the company for 10 months or less (for those who stayed, it was 38 months), and they paid more each month (a typical bill of \$80 vs \$64). Figure 1 shows how often each group leaves. The biggest gaps are by contract (43% for month-to-month vs 3% for two-year), internet type (42% for fibre vs 19% for DSL), payment method (45% for electronic check vs 15 to 19% for the others), and tech support or online security (about 42% without vs about 15% with). Seniors leave at 42%, compared with 24% for everyone else.
 
-![Figure 1. Churn rate by customer group. The dashed line marks the overall churn rate of 26.5%. (Notebook Fig 3.)](../figures/fig03_churn_by_category.png)
+![Figure 1. Churn rate by customer group. The dashed line is the overall churn rate of 26.5%. (Notebook Fig 3.)](../figures/fig03_churn_by_category.png)
 
-**Correlation versus causation: does contract type cause churn?** Month-to-month customers are also much newer, and new customers churn more regardless of contract. To separate the two effects, we compared churn by contract *within* tenure bands (Figure 2). Month-to-month customers churn several times more than one-year customers at every tenure level, from 55% vs 10% in the first six months to 26% vs 13% after four years. So the contract effect is not simply a tenure effect.
+**Does the contract actually cause people to leave?** Month-to-month customers are also much newer, and new customers leave more anyway. To separate the two, we compared contracts among customers who had been with the company for the same time (Figure 2). At every stage, month-to-month customers leave far more than one-year customers: 55% vs 10% in the first six months, and still 26% vs 13% after four years. So it's not just about being new.
 
-![Figure 2. Churn rate by contract type within tenure bands. (Notebook Fig 5.)](../figures/fig05_contract_by_tenure.png)
+![Figure 2. Churn rate by contract type, for customers who have been with the company for the same amount of time. (Notebook Fig 5.)](../figures/fig05_contract_by_tenure.png)
 
-This still does not prove causation. Three explanations fit the same pattern:
+But that still doesn't prove the contract is the cause. Three different stories fit the same numbers:
 
-| Explanation | Mechanism | Business implication |
+| Story | What's happening | What it would mean for the business |
 |---|---|---|
-| Lock-in (causal) | The contract and exit fee stop customers leaving | Converting customers to longer contracts reduces churn |
-| Self-selection | Customers who are unsure, or plan to move, *choose* month-to-month | Pushing longer contracts may just lose them at sign-up |
-| Third factor | Price-sensitive customers both avoid commitment and switch for deals | The real lever is price, not contract |
+| The contract keeps people in (a real cause) | The contract and the exit fee stop customers from leaving | Moving people to longer contracts would reduce churn |
+| People choose their contract | Customers who are unsure, or plan to move, pick month-to-month on purpose | Pushing longer contracts might just make them sign up somewhere else |
+| Something else drives both | Price-hunting customers avoid commitment and also switch for deals | The real issue is price, not the contract |
 
-Because the data is observational (no customer was randomly assigned a contract), only an experiment could tell these apart. The same caution applies to fibre-optic internet: it may reflect service or price problems, or simply more tech-savvy customers who shop around more.
+Nobody was randomly given a contract, so only an experiment could tell these stories apart. The same goes for fibre: it might be a service or price problem, or fibre customers might just shop around more.
 
 # 4. Modelling Approach
 
-**Models.** Beyond the majority-class baseline, we compared three classifiers with different strengths:
+**Models.** We compared three models against a simple baseline:
 
-- **Logistic regression:** a linear model whose coefficients can be read directly as effects on the odds of churn. Transparent and fast.
-- **Random forest** (Breiman, 2001): an ensemble of decision trees trained on random samples, which captures interactions (e.g. "new *and* on fibre") automatically.
-- **Gradient boosting** (Friedman, 2001): trees built in sequence, each correcting the errors of the previous ones. Often the strongest method on tabular data.
+- **Baseline:** always guess "the customer stays". This is the score to beat.
+- **Logistic regression:** gives each feature a weight, adds them up, and turns the total into a chance of leaving. Easy to read and explain.
+- **Random forest** (Breiman, 2001): hundreds of decision trees, each trained on a random sample of customers, that vote on the answer. Good at spotting combinations, like "new *and* on fibre".
+- **Gradient boosting** (Friedman, 2001): trees built one after another, where each new tree fixes the mistakes of the ones before. Often the strongest model for this kind of table data.
 
-**Training and tuning.** We held out a stratified 20% test set (1,409 customers) and used it only once, for final evaluation. On the remaining 5,634 customers, we tuned each model's hyperparameters with a grid search and 5-fold stratified cross-validation, selecting by F1-score because it balances precision and recall and is robust to class imbalance. Tuning also tried `class_weight = "balanced"`, which makes the model weigh the minority class more heavily. Because scikit-learn's gradient boosting has no class-weight option, we also trained a version with equivalent sample weights so the comparison was fair. The random seed was fixed (42) so every result is reproducible.
+**Training.** Before training anything, we put 20% of the customers (1,409 people) aside and didn't touch them. We used them only once, at the very end, as a final exam for the models. That way the score shows how a model would do on brand-new customers, not on customers it has already memorised.
 
-**Tools.** All analysis was done in Python in a Jupyter notebook (Kluyver et al., 2016), using pandas (McKinney, 2010), scikit-learn (Pedregosa et al., 2011), Matplotlib (Hunter, 2007) and seaborn (Waskom, 2021).
+Each model also has settings we choose ourselves, like how deep the trees can grow. To pick them, we used **5-fold cross-validation** on the other 5,634 customers: split them into 5 parts, train on 4, test on the fifth, repeat 5 times and average the scores. We also tried a "balanced" setting that makes the model pay extra attention to the customers who leave, since they're the smaller group. Gradient boosting doesn't have it built in, so we made a balanced version another way to keep things fair. We fixed the random seed (42), so rerunning our notebook gives exactly the same results.
 
-**Evaluation.** As required, we report accuracy, precision, recall and F1-score, plus ROC-AUC as a threshold-free measure of how well each model ranks customers by risk.
+**Tools.** We did everything in Python in a Jupyter notebook (Kluyver et al., 2016), using pandas (McKinney, 2010), scikit-learn (Pedregosa et al., 2011), Matplotlib (Hunter, 2007) and seaborn (Waskom, 2021).
+
+**How we judged the models.** We used the four scores the brief asked for. Here is what each one means for this problem:
+
+| Score | What it means here |
+|---|---|
+| **Accuracy** | Out of all the customers, how many did the model get right? |
+| **Precision** | Out of the customers the model warned us about, how many were really leaving? |
+| **Recall** | Out of the customers who really left, how many did the model catch? |
+| **F1-score** | One number that balances precision and recall |
+
+We also report **ROC-AUC**, which shows how well a model ranks customers from most to least risky (0.5 is a coin flip, 1 is perfect).
+
+Accuracy alone can trick you here: the "nobody will leave" baseline is 73.5% accurate and catches no one. That's why we compared models mainly on F1, and why we care so much about recall. For a retention team, missing a customer who leaves means losing them.
 
 # 5. Results and Discussion
 
-## 5.1 Model performance
+## 5.1 How the models did
 
-| Model (test set, threshold 0.5) | Accuracy | Precision | Recall | F1 | ROC-AUC |
+| Model (test set, cut-off 0.5) | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|
 | Baseline (always "stay") | 0.735 | 0.000 | 0.000 | 0.000 | 0.500 |
 | **Logistic regression** | 0.749 | 0.517 | 0.791 | **0.626** | 0.843 |
@@ -113,76 +129,76 @@ Because the data is observational (no customer was randomly assigned a contract)
 | Gradient boosting | **0.798** | **0.654** | 0.511 | 0.574 | 0.842 |
 | Gradient boosting (balanced) | 0.749 | 0.518 | **0.799** | 0.629 | **0.844** |
 
-Two lessons stand out. First, the plain gradient-boosting model has the **highest accuracy but misses half of all churners** (recall 0.51). For a retention team, that is the worst trade-off, and it shows how accuracy can mislead. Second, the three class-balanced models are statistically tied: their F1 scores differ by about 0.003, far less than the ±0.01–0.02 variation across cross-validation folds.
+You can see the accuracy trap in these results. Plain gradient boosting had the highest accuracy (80%), but it only caught half of the customers who left (recall 51%). The other three models all scored about the same F1 (0.63). The gap between them was smaller than the normal ups and downs between test runs, so none of them was really better.
 
-When performance is tied, we prefer the simplest model that can be explained. We chose **logistic regression** (regularisation strength C = 0.01, balanced class weights). It had the highest cross-validated F1 (0.634), and its coefficients can be checked by a manager and explained to a customer.
+Since it was a tie, we went with the simplest one to explain: **logistic regression** (with small weights, C = 0.01, which stops it memorising, and the balanced option). A manager can check what it's doing, and the company could explain to a customer why they got an offer.
 
-![Figure 3. Confusion matrices on the test set at threshold 0.5. (Notebook Fig 8.)](../figures/fig08_confusion_matrices.png)
+![Figure 3. Confusion matrices: how many test customers each model got right and wrong, at a cut-off of 0.5. (Notebook Fig 8.)](../figures/fig08_confusion_matrices.png)
 
 ## 5.2 What drives the predictions
 
-The logistic-regression coefficients (Figure 4) and the random forest's permutation importance agree on the main drivers. In order of importance: contract type, tenure, internet service type, online security, tech support and payment method. A month-to-month contract multiplies the odds of churn by about 1.65, and each additional standard deviation of tenure (about two years) multiplies them by 0.61. These results are consistent with the EDA. Following Section 3, we interpret them as signals of **whom** to look at, not as proof of **what to change**.
+The logistic regression weights (Figure 4) and a check on the random forest (shuffling one column at a time to see how much worse it gets, called permutation importance) agree on the main drivers. From most to least important: contract type, tenure, type of internet, online security, tech support and payment method. A month-to-month contract makes the odds of leaving about 1.65 times higher, and every extra two years or so as a customer multiplies them by 0.61. As in Section 3, this tells us **who** to look at, not **what to change**.
 
-![Figure 4. Logistic regression coefficients: features that raise (orange) or lower (blue) churn risk. (Notebook Fig 10.)](../figures/fig10_lr_coefficients.png)
+![Figure 4. Logistic regression weights: features that raise (orange) or lower (blue) the chance of leaving. (Notebook Fig 10.)](../figures/fig10_lr_coefficients.png)
 
 ## 5.3 From predictions to decisions
 
-To answer the brief's question, "if the model flags 500 customers, can the company afford to intervene with all of them?", we priced each outcome. We assumed a retention offer (call plus incentive) costs **\$50** per contacted customer, succeeds with **30%** of true churners, and that a saved customer is worth **12 months of their bill**. All three assumptions are stated openly and stress-tested below. We chose the contact threshold that maximised profit using cross-validated predictions on the training data, then measured it on the test set.
+The brief asks: "if the model flags 500 customers, can the company afford to contact all of them?" To answer, we put a price on every outcome. We assumed each offer (a call plus a discount) costs **\$50** for everyone we contact, works on **30%** of the people who were really going to leave, and that keeping a customer is worth **12 months of their bill**. These are our own guesses, so we test them further down. We picked the cut-off (how risky a customer must be before we call) that made the most money on the training customers, then checked it on the test customers.
 
-| Strategy (test set, 1,409 customers) | Customers contacted | Churners reached | Profit |
+| What the company does (test set, 1,409 customers) | Customers contacted | Leavers reached | Profit |
 |---|---|---|---|
 | Contact nobody | 0 | 0 | \$0 |
 | Contact everyone | 1,409 | 374 | \$27,524 |
-| Model, default threshold 0.5 | 572 | 296 | \$52,112 |
-| Model, profit-chosen threshold 0.43 | 643 | 313 | \$52,068 |
+| Use the model, default cut-off 0.5 | 572 | 296 | \$52,112 |
+| Use the model, our money-based cut-off 0.43 | 643 | 313 | \$52,068 |
 
-The model roughly **doubles** campaign profit while making fewer than half the calls. Contacting the top 500 customers ranked by expected value earns about \$51,300, so yes: the company can afford to contact them, and should. Beyond about 600–800 contacts, profit starts to *fall*, because the extra offers go mainly to customers who would have stayed anyway (Figure 5). The default threshold happened to be near-optimal here: profit stays within about \$2,000 of the maximum for any threshold between 0.30 and 0.55.
+The model almost **doubles** the money from the campaign, with fewer than half the calls. Calling the top 500 customers (ranked by money at risk) brings in about \$51,300, so yes: the company can afford it, and should. After about 600 to 800 calls, profit starts to go *down*, because the extra calls go mostly to people who would have stayed anyway (Figure 5). The default cut-off of 0.5 was almost as good as ours: anything between 0.30 and 0.55 is within about \$2,000 of the best.
 
-![Figure 5. Cumulative profit as the retention team works down the call list. (Notebook Fig 13.)](../figures/fig13_cumulative_profit.png)
+![Figure 5. Total profit as the retention team works down the call list, from the riskiest customer to the safest. (Notebook Fig 13.)](../figures/fig13_cumulative_profit.png)
 
-**Are some customers worth more?** Ranking customers by *expected value* (churn probability × success rate × annual bill) rather than by probability alone earned \$1,300–2,100 more with 200–500 calls, but slightly less with only 100 calls. The two rankings are close. Both vastly outperform contacting customers at random (\$8,600 for 500 random calls).
+**Are some customers worth more than others?** Ranking customers by money at risk (chance of leaving × chance the offer works × yearly bill) instead of only by chance of leaving earned \$1,300 to \$2,100 more with 200 to 500 calls, but a bit less with 100. So the two are close, and both are far better than calling at random (\$8,600 for 500 calls).
 
-**Sensitivity.** The best strategy depends strongly on the assumptions. With cheap (\$20), effective (50%) offers, the best threshold falls to 0.18 and the company should contact about 70% of customers. With expensive (\$100), weak (10%) offers, the threshold rises to 0.93 and the campaign barely breaks even. **The offer's real success rate is therefore the most important unknown in the whole project.**
+**What if our guesses are wrong?** The best plan changes a lot. With cheap (\$20), effective (50%) offers, the best cut-off drops to 0.18 and the company should call about 70% of customers. With expensive (\$100), weak (10%) offers, it rises to 0.93 and the campaign barely breaks even. **So the biggest unknown is how well the offer really works.**
 
-**What kind of intervention?** The model's drivers suggest matching the offer to the reason a customer is at risk:
+**What should the offer be?** The main drivers suggest matching the offer to the reason the customer is at risk:
 
-| Flagged customer | Suggested action |
+| If the flagged customer... | Suggested offer |
 |---|---|
-| Month-to-month contract | Discount for moving to a one-year contract |
-| No tech support / online security | Free three-month trial of the add-on |
-| Pays by electronic check | Small credit for switching to automatic payment |
-| In their first six months | Onboarding check-in call |
-| Low predicted risk | No action |
+| Is on a month-to-month contract | A discount for moving to a one-year contract |
+| Has no tech support or online security | A free three-month trial of it |
+| Pays by electronic check | A small credit for switching to automatic payment |
+| Joined in the last six months | A friendly check-in call |
+| Has a low risk score | Nothing |
 
 ## 5.4 Fairness
 
-Gender and age were not given to the model, so we audited its behaviour toward these groups at the chosen threshold (Figure 6). **Gender:** no meaningful difference. Men and women are flagged equally (45–46%), with similar recall and false-positive rates. **Seniors:** a large difference. Seniors are flagged 72% of the time versus 41% for non-seniors, and 54% of seniors who would have stayed are flagged anyway (vs 29%). Part of this reflects reality, since seniors churn almost twice as often (44% vs 23%). Part comes through proxies: 73% of seniors use fibre (vs 38%), 52% pay by electronic check (vs 30%), and 71% are on monthly contracts (vs 52%). Removing a sensitive attribute did not remove its effect, a well-known limitation of "fairness through unawareness" (Barocas et al., 2023).
+We didn't give the model gender or age, but we checked how it treats those groups anyway (Figure 6). **Gender:** no real difference. Men and women are flagged at the same rate (45 to 46%), and their leavers are caught about equally well. **Seniors:** a big difference. The model flags 72% of seniors but only 41% of everyone else, and 54% of seniors who were going to stay get flagged anyway (vs 29%). Part of this is real: seniors leave almost twice as often (44% vs 23%). But part sneaks in through columns linked to age: 73% of seniors have fibre (vs 38%), 52% pay by electronic check (vs 30%), and 71% are on monthly contracts (vs 52%). So taking the age column out did not take the age effect out, a well-known problem with "fairness through unawareness" (Barocas et al., 2023).
 
-![Figure 6. Fairness audit: flag rates, recall and false-positive rates by senior status and gender. (Notebook Fig 14.)](../figures/fig14_fairness.png)
+![Figure 6. Fairness check: how often the model flags seniors vs non-seniors and men vs women, and how well it catches their leavers. (Notebook Fig 14.)](../figures/fig14_fairness.png)
 
-Whether this is a *problem* depends on what a flag triggers. If it triggers a discount or free support, seniors receive more benefits, and the main concern is that at-risk non-seniors are caught slightly less often (80% vs 94%). If it triggers repeated sales calls, more than half of loyal seniors would receive unwanted pressure, and older customers may be more vulnerable to it. If flags were ever used to withhold investment from customers "likely to leave anyway", the disparity would be clearly unfair.
+Whether this is a *problem* depends on what a flag leads to. If it means a discount or free support, seniors just get more benefits, and the only concern is that non-seniors about to leave are caught a bit less often (80% vs 94%). If it means repeated sales calls, more than half of loyal seniors would get pressure they don't want, and older customers can be more vulnerable to that. If a flag were ever used to give *less* to customers "who will leave anyway", it would be clearly unfair.
 
-**What we would tell a product manager asking whether the model is ready to deploy:** it is ready for a *limited, monitored pilot*, not a full rollout. It clearly beats the alternatives and shows no gender bias. However, its profit case rests on an assumed success rate that must be measured, and its treatment of seniors requires that offers be benefits rather than pressure, with flag rates by group monitored over time.
+**What we would tell a product manager who asks "is it ready to launch?":** ready for a small trial that someone watches closely, not for everyone. It beats calling everyone or no one, and treats men and women the same. But the money case depends on a success rate we still need to measure, and because of how it treats seniors, offers should be helpful rather than pushy, with flag rates per group checked over time.
 
-## 5.5 Limitations: what the data cannot tell us
+## 5.5 What the data can't tell us
 
-- **Why customers leave.** There are no complaints, call-centre logs, satisfaction scores, network-quality measures or competitor prices.
-- **Whether offers work.** No past retention offers are recorded, so the 30% success rate is an assumption.
-- **Change over time.** The data is a single snapshot, so we cannot see behaviour changing in the months before churn.
-- **Generalisability.** It is a sample dataset for one fictional California company, and real churn drivers vary by market and over time.
-- **Value of a customer.** "12 months of revenue" ignores margins, and ignores that some customers are unprofitable to keep.
+- **Why customers leave.** There are no complaints, call-centre notes, satisfaction scores, network quality or competitor prices.
+- **Whether offers work.** There's no record of past offers, so the 30% success rate is our guess.
+- **Change over time.** It's a single snapshot, so we can't see how a customer's behaviour changed before they left.
+- **Other companies.** It's sample data for one made-up company in California, and churn works differently in other places and at other times.
+- **What a customer is really worth.** "12 months of bills" ignores profit margins, and some customers actually cost more to keep than they bring in.
 
 # 6. Conclusion and Recommendations
 
-The main insight is that **predicting churn is the easier half of the problem; deciding what to do about it is the harder half.** Three quite different algorithms reached the same performance ceiling (F1 ≈ 0.63, ROC-AUC ≈ 0.84), which suggests the limit comes from the information in the data rather than the choice of algorithm. Real gains come from how the predictions are used: choosing how many customers to contact based on cost, ranking them sensibly, and matching the offer to the reason they are at risk.
+Our main lesson: **predicting who will leave is the easier half of the problem. Deciding what to do about it is the harder half.** Three very different models hit the same score (F1 about 0.63, ROC-AUC about 0.84), so the limit seems to come from the data, not the model. The real gains come from how the predictions are used: how many people to call based on cost, who to call first, and matching the offer to the reason they might leave.
 
 We recommend that the company:
 
-1. **Pilot the model on a randomised test.** Make the retention offer to a random half of the flagged customers and compare churn with the other half. This one experiment measures the true success rate and answers the causation question for contract upgrades.
-2. **Contact roughly the top 45% of customers by predicted risk** (about 640 per 1,400) under current assumptions, and recalculate the cut-off once the real offer cost and success rate are known.
-3. **Tailor offers:** contract-upgrade discounts for month-to-month customers, free tech-support trials, auto-pay credits for electronic-check payers, and onboarding calls in the first six months.
-4. **Investigate fibre-optic churn:** a 42% churn rate on the premium product is a signal worth checking against service quality and pricing.
-5. **Use benefit-type offers, monitor fairness, and retrain regularly.** Track flag rates by age group and gender, avoid high-pressure tactics toward seniors, and retrain and re-audit the model as customer behaviour changes.
+1. **Test before rolling out.** Give the offer to a random half of the flagged customers and compare who leaves in each half. This shows how well the offer really works, and whether longer contracts actually keep people.
+2. **Call about the top 45% of customers by risk** (about 640 out of 1,400) for now, and adjust once the real cost and success rate are known.
+3. **Match the offer to the reason:** contract discounts, free tech support trials, auto-pay credits, and check-in calls in the first six months.
+4. **Look into fibre internet:** 42% of fibre customers leave, even though it's the premium product.
+5. **Keep it fair and up to date.** Use helpful offers, not pressure, especially with seniors. Track flag rates by age and gender, and retrain the model as customers change.
 
 # References
 
