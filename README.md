@@ -72,7 +72,7 @@ probabilities = model.predict_proba(clean_raw_data(raw_dataframe))[:, 1]
 | Name | Telco Customer Churn (IBM sample data set) |
 | Where | Kaggle: https://www.kaggle.com/datasets/blastchar/telco-customer-churn |
 | File | `WA_Fn-UseC_-Telco-Customer-Churn.csv` (7,043 rows x 21 columns) |
-| Accessed | [date the team downloaded it, e.g. 2 December 2026] |
+| Accessed | 1 December 2026 |
 | Licence / origin | Published on Kaggle by BlastChar; originally an IBM sample dataset describing a fictional California telecom company |
 
 **Preprocessing applied before analysis** (all in `src/churn_features.py`, explained in notebook section 3 and 6):
