@@ -1,0 +1,16 @@
+{
+  "model": "Logistic Regression",
+  "threshold": 0.43,
+  "offer_cost": 50,
+  "success_rate": 0.3,
+  "months_of_value": 12,
+  "random_state": 42,
+  "sklearn_version": "1.9.1",
+  "test_metrics_at_threshold": {
+    "accuracy": 0.7225,
+    "precision": 0.4868,
+    "recall": 0.8369,
+    "f1": 0.6155,
+    "roc_auc": 0.8433
+  }
+}
