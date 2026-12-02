@@ -2,16 +2,15 @@
 
 Assignment 2, Option A. Team: Tania, Jerome, Joy.
 
-We predict which telecom customers are about to cancel (churn), explain what drives it, turn the predictions into a profit-based contact strategy, and audit the model for fairness.
+We predict which customers of a phone and internet company are about to leave (this is called "churn"), look at why, work out how many of them the company should actually call, and check that the model treats different groups fairly.
 
-**Headline results** (1,409 unseen test customers)
+**Main results** (on 1,409 customers the model had never seen)
 
 | | |
 |---|---|
-| Chosen model | Logistic regression (three model types tied at F1 ≈ 0.63, so we chose the most explainable) |
-| Recall / precision / F1 / accuracy (threshold 0.5) | 0.79 / 0.52 / 0.63 / 0.75 |
-| ROC-AUC | 0.84 |
-| Campaign profit using the model vs. contacting everyone | ≈ $52,000 vs $27,500 (under stated assumptions) |
+| Model we chose | Logistic regression. Three models tied (F1 ≈ 0.63), so we picked the easiest one to explain |
+| How good is it? | It catches 79% of the customers who leave (recall), and 52% of the customers it warns about really are leaving (precision). F1 0.63, accuracy 0.75, ROC-AUC 0.84 |
+| Is it worth the money? | Using the model to decide who to call makes about $52,000, vs $27,500 for calling everyone (based on our stated guesses about cost and success rate) |
 
 ## What's in this repository
 
@@ -78,12 +77,12 @@ probabilities = model.predict_proba(clean_raw_data(raw_dataframe))[:, 1]
 
 **Preprocessing applied before analysis** (all in `src/churn_features.py`, explained in notebook section 3 and 6):
 
-1. `TotalCharges` converted from text to a number. Its 11 blank values all belong to customers with `tenure = 0` (not yet billed), so they were set to **0**.
-2. `SeniorCitizen` recoded from 0/1 to "No"/"Yes"; `Churn` recoded from "Yes"/"No" to 1/0.
-3. No duplicates, and no outliers by the 1.5 x IQR rule, so no rows were removed.
-4. Engineered features: `num_addons`, `auto_pay`, `is_new_customer` (kept) and `price_change` (tested and rejected).
-5. Columns excluded from the model: `customerID`, `TotalCharges` (redundant), `gender` and `SeniorCitizen` (protected attributes, used only for the fairness audit), `price_change`.
-6. Inside the model pipeline: one-hot encoding of categorical columns, standard scaling of numeric columns.
+1. `TotalCharges` was stored as text, so we turned it into a number. Its 11 blanks all belong to brand-new customers (`tenure = 0`) who hadn't been billed yet, so they were set to **0**.
+2. `SeniorCitizen` changed from 0/1 to "No"/"Yes", and `Churn` from "Yes"/"No" to 1/0.
+3. No repeated customers and no extreme values (checked with the 1.5 x IQR rule), so no rows were removed.
+4. New features we made: `num_addons`, `auto_pay`, `is_new_customer` (kept) and `price_change` (tested, then dropped because it made no difference).
+5. Columns kept out of the model: `customerID` (just a label), `TotalCharges` (repeats tenure x monthly bill), `gender` and `SeniorCitizen` (sensitive, used only for the fairness check), and `price_change`.
+6. Inside the model: text columns turned into 0/1 columns (one-hot encoding), and number columns put on the same scale.
 
 ## Reproducibility
 
